@@ -21,7 +21,7 @@
   var PIECE_RADIUS = Board.PIECE_RADIUS;
 
   var DRAG_THRESHOLD_PX = 6;
-  var DROP_SNAP_RADIUS = PIT_RADIUS + 18;
+  var DROP_SNAP_RADIUS = PIT_RADIUS + 20;
   var MAGNET_RADIUS = 14;
 
   function createSvgElement(doc, tag, attrs) {

@@ -119,6 +119,14 @@ function createMockDom() {
         }
         return null;
       },
+      getBoundingClientRect: function () {
+        return {
+          left: 0,
+          top: 0,
+          width: Board.VIEWBOX.width,
+          height: Board.VIEWBOX.height
+        };
+      },
       focus: function () {
         doc.activeElement = this;
       }
@@ -134,6 +142,8 @@ function createMockDom() {
     "edges",
     "lastMoveLayer",
     "pits",
+    "dragLayer",
+    "boardHint",
     "turnDot",
     "turnText",
     "moveCounter",
@@ -142,8 +152,10 @@ function createMockDom() {
     "orangeCard",
     "whiteCount",
     "whiteCaptured",
+    "whiteTray",
     "orangeCount",
     "orangeCaptured",
+    "orangeTray",
     "orangeName",
     "localMode",
     "aiMode",
@@ -155,6 +167,7 @@ function createMockDom() {
     "endChain",
     "cancelChain",
     "message",
+    "moveLog",
     "overlay",
     "resultTitle",
     "resultText",
@@ -168,8 +181,15 @@ function createMockDom() {
   var docListeners = {};
   var doc = {
     activeElement: null,
+    body: makeNode("body"),
     getElementById: function (id) {
       return elements[id];
+    },
+    createElement: function (tag) {
+      return makeNode(tag);
+    },
+    createTextNode: function (text) {
+      return { nodeType: 3, textContent: String(text) };
     },
     createElementNS: function (_ns, tag) {
       return makeNode(tag);
@@ -362,7 +382,6 @@ test("AI chooses winning capture and completes full AI-vs-AI game cleanly", func
     assert.equal(move.to, 6);
   });
 
-  // Simulate a complete AI vs AI game (Medium vs Hard) to ensure termination with valid moves.
   var board = Engine.createInitialBoard();
   var turn = Board.WHITE;
   var counts = {};
@@ -405,6 +424,7 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
     state.board[18] = Board.ORANGE;
     state.turn = Board.WHITE;
     state.history = [];
+    state.moveRecords = [];
     state.pending = null;
     state.selected = null;
     state.validSteps = [];
@@ -417,7 +437,6 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
     mock.elements.board.dispatch("click", { target: pit });
   }
 
-  // 1. Direct multi-jump click-through and full undo.
   setCustomMultiJumpBoard();
   clickPit(0);
   clickPit(6);
@@ -429,14 +448,15 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
   assert.equal(state.pending, null, "Chain should finalize when no further jump exists");
   assert.equal(state.turn, Board.ORANGE);
   assert.equal(state.board[10], Board.WHITE);
+  assert.equal(state.moveRecords.length, 1);
 
   app.undoLastTurn();
   assert.equal(state.turn, Board.WHITE);
   assert.equal(state.board[0], Board.WHITE);
   assert.equal(state.board[3], Board.ORANGE);
   assert.equal(state.board[9], Board.ORANGE);
+  assert.equal(state.moveRecords.length, 0);
 
-  // 2. Stopping early with End turn preserves only the completed jump.
   clickPit(0);
   clickPit(6);
   mock.elements.endChain.dispatch("click", {});
@@ -445,7 +465,6 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
   assert.equal(state.board[6], Board.WHITE);
   assert.equal(state.board[9], Board.ORANGE);
 
-  // 3. Cancelling a pending chain restores the turn's starting position.
   app.undoLastTurn();
   clickPit(0);
   clickPit(6);
@@ -455,7 +474,6 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
   assert.equal(state.board[0], Board.WHITE);
   assert.equal(state.board[3], Board.ORANGE);
 
-  // 4. Keyboard Enter selects a pit and Escape clears selection.
   var pit0 = mock.elements.pits.querySelector('[data-node="0"]');
   mock.elements.board.dispatch("keydown", {
     key: "Enter",
@@ -466,7 +484,6 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
   mock.doc.dispatch("keydown", { key: "Escape" });
   assert.equal(state.selected, null);
 
-  // 5. New game cancels queued AI timer safely.
   app.setMode("ai");
   clickPit(7);
   clickPit(9);
@@ -475,4 +492,75 @@ test("UI controller supports chain continuation, stopping early, cancellation, k
   assert.equal(mock.win.activeTimerCount(), 0, "New game must cancel queued AI timer");
   mock.win.flushTimers();
   assert.equal(state.turn, Board.WHITE, "Cancelled AI timer must not alter new game");
+});
+
+test("pointer drag-and-drop moves pieces, previews captures, updates trays, and snaps back off-target", function () {
+  var mock = createMockDom();
+  var app = initApp(mock.doc, mock.win);
+  var state = app.getState();
+
+  function dragPit(fromId, toX, toY, viaMoveCheck) {
+    var fromPit = mock.elements.pits.querySelector('[data-node="' + fromId + '"]');
+    var fromNode = Board.NODES[fromId];
+
+    mock.elements.board.dispatch("pointerdown", {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      clientX: fromNode.x,
+      clientY: fromNode.y,
+      target: fromPit
+    });
+
+    mock.elements.board.dispatch("pointermove", {
+      pointerId: 1,
+      clientX: toX,
+      clientY: toY
+    });
+
+    if (viaMoveCheck) {
+      viaMoveCheck();
+    }
+
+    mock.elements.board.dispatch("pointerup", {
+      pointerId: 1,
+      clientX: toX,
+      clientY: toY
+    });
+  }
+
+  // 1. Off-target drop snaps piece back cleanly without making a move.
+  dragPit(7, 45, 45, function () {
+    assert.ok(mock.doc.body.classList.contains("is-dragging"), "Body should carry dragging cursor state");
+    assert.ok(mock.elements.dragLayer.children.length > 0, "Floating drag elements should exist");
+  });
+  assert.equal(mock.doc.body.classList.contains("is-dragging"), false);
+  assert.equal(mock.elements.dragLayer.children.length, 0);
+  assert.equal(state.board[7], Board.WHITE);
+  assert.equal(state.turn, Board.WHITE);
+
+  // 2. Dragging White piece 7 to Center 9 executes step move.
+  var center = Board.NODES[9];
+  dragPit(7, center.x + 8, center.y - 6);
+  assert.equal(state.board[7], Board.EMPTY);
+  assert.equal(state.board[9], Board.WHITE);
+  assert.equal(state.turn, Board.ORANGE);
+  assert.equal(state.moveRecords.length, 1);
+
+  // 3. Dragging Orange piece 11 over White 9 to pit 7 executes capture and updates trays + victim preview.
+  var pit7 = Board.NODES[7];
+  dragPit(11, pit7.x, pit7.y, function () {
+    var victimEl = mock.elements.pits.querySelector('[data-node="9"]');
+    var targetEl = mock.elements.pits.querySelector('[data-node="7"]');
+    assert.ok(victimEl.classList.contains("capture-victim"), "Jumped piece should show capture preview");
+    assert.ok(targetEl.classList.contains("drop-hover"), "Target pit should show drop-hover highlight");
+  });
+  assert.equal(state.board[9], Board.EMPTY);
+  assert.equal(state.board[7], Board.ORANGE);
+  assert.equal(state.turn, Board.WHITE);
+
+  var filledOrangeTraySlots = mock.elements.orangeTray.children.filter(function (slot) {
+    return slot.classList.contains("filled");
+  });
+  assert.equal(filledOrangeTraySlots.length, 1, "Orange tray should show 1 captured white marble");
 });

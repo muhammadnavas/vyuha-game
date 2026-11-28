@@ -15,10 +15,11 @@ The game is a pure static site. There is no build step, package installation, ba
 - 19-node collinear hourglass board with crisp SVG rendering and non-overlapping pits
 - Two-player local pass-and-play mode and Player vs Computer mode
 - Easy, Medium, and Hard AI using iterative-deepening minimax with alpha-beta pruning
-- Legal step movement and straight-line jump captures
+- Legal step movement and straight-line jump captures via drag-and-drop, click, or keyboard
 - Direct multi-jump chain continuation or early turn ending
-- Last-move trail and capture-pit indicators
-- Full lossless Undo (in AI mode, undoes the human/computer exchange; during a jump chain, cancels the partial chain)
+- Last-move trail, capture-victim hover/drag preview, and visual captured-piece trays
+- Recent-move history log and full lossless Undo (in AI mode, undoes the human/computer exchange; during a jump chain, cancels the partial chain)
+- Responsive desktop, tablet, mobile portrait, and landscape layouts with touch-friendly targets
 - Keyboard-accessible pits (`Tab`, `Enter`/`Space`, `Escape`) and ARIA live announcements
 - Captured-piece counters, move counter, rules panel, and end-game dialog
 
