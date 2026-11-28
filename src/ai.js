@@ -23,9 +23,10 @@
   var getBoardKey = Engine.getBoardKey;
 
   var DIFFICULTY_CONFIG = {
-    1: { label: "Easy", maxDepth: 2, nodeLimit: 2500, tolerance: 18 },
-    2: { label: "Medium", maxDepth: 3, nodeLimit: 8000, tolerance: 0 },
-    3: { label: "Hard", maxDepth: 5, nodeLimit: 22000, tolerance: 0 }
+    1: { label: "Easy", maxDepth: 2, nodeLimit: 4000, tolerance: 18 },
+    2: { label: "Medium", maxDepth: 3, nodeLimit: 12000, tolerance: 0 },
+    3: { label: "Hard", maxDepth: 6, nodeLimit: 45000, tolerance: 0 },
+    4: { label: "Expert", maxDepth: 8, nodeLimit: 70000, tolerance: 0 }
   };
 
   // Ring weights favor the center hub (ring 0) and inner ring (ring 1) symmetrically.
@@ -120,6 +121,12 @@
   function minimax(board, depth, alpha, beta, perspective, maximizing, context) {
     context.nodes++;
     var sideToMove = maximizing ? perspective : opponentOf(perspective);
+
+    if (context.nodes > context.limit) {
+      context.aborted = true;
+      return evaluateBoard(board, perspective, sideToMove);
+    }
+
     var myCount = countPieces(board, perspective);
     var theirCount = countPieces(board, opponentOf(perspective));
 
@@ -129,11 +136,7 @@
     if (theirCount === 0) {
       return 100000 + depth;
     }
-    if (depth === 0) {
-      return evaluateBoard(board, perspective, sideToMove);
-    }
-    if (context.nodes >= context.limit) {
-      context.aborted = true;
+    if (depth <= 0) {
       return evaluateBoard(board, perspective, sideToMove);
     }
 
@@ -148,7 +151,7 @@
         var nextBoard = applyAction(board, moves[i], sideToMove);
         var val = minimax(nextBoard, depth - 1, alpha, beta, perspective, false, context);
         if (context.aborted) {
-          return best === -Infinity ? val : best;
+          return val;
         }
         if (val > best) {
           best = val;
@@ -168,7 +171,7 @@
       var oppNextBoard = applyAction(board, moves[j], sideToMove);
       var oppVal = minimax(oppNextBoard, depth - 1, alpha, beta, perspective, true, context);
       if (context.aborted) {
-        return worst === Infinity ? oppVal : worst;
+        return oppVal;
       }
       if (oppVal < worst) {
         worst = oppVal;
@@ -213,32 +216,39 @@
 
     var rng = typeof opts.rng === "function" ? opts.rng : Math.random;
     var nextPlayer = opponentOf(activePlayer);
-    var context = { nodes: 0, limit: config.nodeLimit, aborted: false };
     var preferredMove = null;
     var completedResults = null;
 
+    // Each iterative-deepening pass receives a fresh node budget. An incomplete
+    // pass is discarded, so the AI never ranks moves using a partially searched tree.
     for (var depth = 1; depth <= config.maxDepth; depth++) {
+      var context = { nodes: 0, limit: config.nodeLimit, aborted: false };
       var orderedRoot = orderMoves(legalMoves, preferredMove);
       var depthResults = [];
       var depthAborted = false;
+      var alpha = -Infinity;
 
+      // Share alpha between root moves. This lets the opponent's minimax search
+      // prune branches that cannot beat the best move already found.
       for (var i = 0; i < orderedRoot.length; i++) {
         var move = orderedRoot[i];
         var nextBoard = applyAction(board, move, activePlayer);
-        var score = minimax(nextBoard, depth - 1, -Infinity, Infinity, activePlayer, false, context);
-        if (context.aborted && depth > 1) {
+        var rawScore = minimax(nextBoard, depth - 1, alpha, Infinity, activePlayer, false, context);
+
+        if (context.aborted) {
           depthAborted = true;
           break;
         }
-        var adjusted = adjustScoreForRepetition(score, nextBoard, nextPlayer, opts.positionCounts);
+
+        var adjusted = adjustScoreForRepetition(rawScore, nextBoard, nextPlayer, opts.positionCounts);
         depthResults.push({ move: move, score: adjusted });
-        if (context.nodes >= context.limit && depth > 1 && i < orderedRoot.length - 1) {
-          depthAborted = true;
-          break;
+
+        if (rawScore > alpha) {
+          alpha = rawScore;
         }
       }
 
-      if (depthAborted) {
+      if (depthAborted || depthResults.length !== orderedRoot.length) {
         break;
       }
 
@@ -248,7 +258,6 @@
       completedResults = depthResults;
       preferredMove = depthResults[0].move;
 
-      // Stop early when a forced win is already found at the current depth.
       if (depthResults[0].score >= 90000) {
         break;
       }
@@ -267,6 +276,7 @@
     var picked = candidates[Math.floor(rng() * candidates.length)] || completedResults[0];
     return picked.move;
   }
+
 
   return {
     DIFFICULTY_CONFIG: DIFFICULTY_CONFIG,
