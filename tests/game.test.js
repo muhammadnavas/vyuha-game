@@ -563,4 +563,67 @@ test("pointer drag-and-drop moves pieces, previews captures, updates trays, and 
     return slot.classList.contains("filled");
   });
   assert.equal(filledOrangeTraySlots.length, 1, "Orange tray should show 1 captured white marble");
+
+  // 4. Document-level pointerup fallback cleans up active drag if pointer leaves board.
+  var pit6 = mock.elements.pits.querySelector('[data-node="6"]');
+  mock.elements.board.dispatch("pointerdown", {
+    pointerId: 9,
+    pointerType: "mouse",
+    button: 0,
+    clientX: Board.NODES[6].x,
+    clientY: Board.NODES[6].y,
+    target: pit6
+  });
+  mock.doc.dispatch("pointermove", {
+    pointerId: 9,
+    clientX: 10,
+    clientY: 10
+  });
+  assert.ok(mock.doc.body.classList.contains("is-dragging"));
+  mock.doc.dispatch("pointerup", {
+    pointerId: 9,
+    clientX: 10,
+    clientY: 10
+  });
+  assert.equal(mock.doc.body.classList.contains("is-dragging"), false);
+
+  // 5. Clicking a different pit immediately after an off-target drag snapback still registers.
+  var pit8 = mock.elements.pits.querySelector('[data-node="8"]');
+  mock.elements.board.dispatch("click", { target: pit8 });
+  assert.equal(state.selected, 8);
+});
+
+test("AI detects stalemate wins at leaf depth and handles repetition draws accurately", function () {
+  // White piece at 18 can be trapped by Orange moving 11 -> 12 (when Orange already holds 15, 16, 17).
+  var stalemateSetup = createEmptyBoard();
+  stalemateSetup[18] = Board.WHITE;
+  stalemateSetup[17] = Board.ORANGE;
+  stalemateSetup[16] = Board.ORANGE;
+  stalemateSetup[15] = Board.ORANGE;
+  stalemateSetup[11] = Board.ORANGE;
+  // White has only pit 12 free; Orange at 11 moving to 12 leaves White with 0 legal moves!
+  var bestEasy = AI.chooseAiMove(stalemateSetup, Board.ORANGE, 1, {
+    rng: function () {
+      return 0;
+    }
+  });
+  assert.equal(bestEasy.from, 11);
+  assert.equal(bestEasy.to, 12);
+
+  // When heavily ahead, AI avoids repeating a 2x-seen position into a draw if an alternative winning move exists.
+  var aheadBoard = createEmptyBoard();
+  aheadBoard[9] = Board.ORANGE;
+  aheadBoard[7] = Board.ORANGE;
+  aheadBoard[0] = Board.WHITE;
+  var counts = {};
+  var repeatBoard = Engine.applyAction(aheadBoard, { type: "step", from: 9, to: 10, seq: [] }, Board.ORANGE);
+  counts[Engine.getBoardKey(repeatBoard, Board.WHITE)] = 2;
+
+  var move = AI.chooseAiMove(aheadBoard, Board.ORANGE, 2, {
+    positionCounts: counts,
+    rng: function () {
+      return 0;
+    }
+  });
+  assert.ok(!(move.from === 9 && move.to === 10), "AI ahead should avoid stepping into threefold repetition draw");
 });

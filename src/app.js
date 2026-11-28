@@ -95,7 +95,7 @@
     };
 
     var drag = null;
-    var suppressClickUntil = 0;
+    var suppressOriginClick = null;
     var hoveredCaptureVictim = null;
 
     function recordPosition(board, turn) {
@@ -937,9 +937,10 @@
     }
 
     function onBoardPointerMove(e) {
-      if (!drag || e.pointerId !== drag.pointerId) {
+      if (!drag || e.pointerId !== drag.pointerId || e._vyuhaMoveHandled) {
         return;
       }
+      e._vyuhaMoveHandled = true;
 
       var distMoved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
       if (!drag.active) {
@@ -1035,7 +1036,7 @@
         return;
       }
 
-      suppressClickUntil = Date.now() + 90;
+      suppressOriginClick = { nodeId: finished.originNode, until: Date.now() + 250 };
 
       if (shouldCommit && finished.hoverTarget !== null) {
         var cap = state.validCaptures.find(function (m) {
@@ -1238,6 +1239,13 @@
     boardEl.addEventListener("pointercancel", function (e) {
       finishBoardDrag(e, false);
     });
+    documentRef.addEventListener("pointermove", onBoardPointerMove);
+    documentRef.addEventListener("pointerup", function (e) {
+      finishBoardDrag(e, true);
+    });
+    documentRef.addEventListener("pointercancel", function (e) {
+      finishBoardDrag(e, false);
+    });
     boardEl.addEventListener("mouseover", function (e) {
       if (drag && drag.active) {
         return;
@@ -1260,14 +1268,17 @@
     });
 
     boardEl.addEventListener("click", function (e) {
-      if (Date.now() <= suppressClickUntil) {
-        suppressClickUntil = 0;
+      var pit = e.target && e.target.closest ? e.target.closest("[data-node]") : null;
+      if (!pit) {
         return;
       }
-      var pit = e.target && e.target.closest ? e.target.closest("[data-node]") : null;
-      if (pit) {
-        handlePitActivation(Number(pit.dataset.node));
+      var nodeId = Number(pit.dataset.node);
+      if (suppressOriginClick && Date.now() <= suppressOriginClick.until && nodeId === suppressOriginClick.nodeId) {
+        suppressOriginClick = null;
+        return;
       }
+      suppressOriginClick = null;
+      handlePitActivation(nodeId);
     });
 
     boardEl.addEventListener("keydown", function (e) {

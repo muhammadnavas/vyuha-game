@@ -19,6 +19,7 @@
   var getLegalMoves = Engine.getLegalMoves;
   var applyAction = Engine.applyAction;
   var getMobilityCount = Engine.getMobilityCount;
+  var hasAnyLegalMove = Engine.hasAnyLegalMove;
   var getBoardKey = Engine.getBoardKey;
 
   var DIFFICULTY_CONFIG = {
@@ -40,6 +41,9 @@
     }
     if (myCount === 0) {
       return -100000;
+    }
+    if (sideToMove && !hasAnyLegalMove(board, sideToMove)) {
+      return sideToMove === perspective ? -90000 : 90000;
     }
 
     var positional = 0;
@@ -186,8 +190,8 @@
     var key = getBoardKey(nextBoard, nextTurn);
     var seen = positionCounts[key] || 0;
     if (seen >= Engine.REPETITION_DRAW_COUNT - 1) {
-      // If ahead, strongly avoid allowing a threefold repetition draw; if behind, a draw is appealing.
-      return rawScore > 25 ? -35 : rawScore < -25 ? 25 : -10;
+      // Threefold repetition triggers an immediate draw (value 0); slight -1 tiebreak avoids draws when ahead.
+      return rawScore > 0 ? -1 : 0;
     }
     if (seen === 1 && Math.abs(rawScore) < 50000) {
       return rawScore - 4;
