@@ -14,7 +14,7 @@ The game is a pure static site. There is no build step, package installation, ba
 
 - 19-node collinear hourglass board with crisp SVG rendering and non-overlapping pits
 - Two-player local pass-and-play mode and Player vs Computer mode
-- Easy, Medium, and Hard AI using iterative-deepening minimax with alpha-beta pruning
+- Easy, Medium, Hard, and Expert AI using iterative-deepening minimax with alpha-beta pruning, per-depth search budgets, and shared root alpha bounds
 - Legal step movement and straight-line jump captures via drag-and-drop, click, or keyboard
 - Direct multi-jump chain continuation or early turn ending
 - Last-move trail, capture-victim hover/drag preview, and visual captured-piece trays

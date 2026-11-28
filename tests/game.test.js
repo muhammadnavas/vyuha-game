@@ -370,7 +370,7 @@ test("AI chooses winning capture and completes full AI-vs-AI game cleanly", func
   var winBoard = createEmptyBoard();
   winBoard[10] = Board.ORANGE;
   winBoard[9] = Board.WHITE;
-  [1, 2, 3].forEach(function (level) {
+  [1, 2, 3, 4].forEach(function (level) {
     var move = AI.chooseAiMove(winBoard, Board.ORANGE, level, {
       rng: function () {
         return 0;
